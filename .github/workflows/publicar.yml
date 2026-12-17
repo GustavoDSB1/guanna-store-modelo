@@ -1,0 +1,126 @@
+name: publicar
+
+on:
+  workflow_call:
+    inputs:
+      nome:
+        description: Nome exibido na loja
+        type: string
+        required: true
+      versao_base:
+        description: Versao X.Y.Z (sem +N)
+        type: string
+        required: true
+      package_id:
+        description: Application ID do Android
+        type: string
+        required: false
+        default: ''
+      executavel:
+        description: Executavel do zip do Windows
+        type: string
+        required: false
+        default: ''
+      web_url:
+        description: URL da versao web
+        type: string
+        required: false
+        default: ''
+      icone:
+        description: Caminho do icone PNG no repositorio chamador
+        type: string
+        required: false
+        default: ''
+    secrets:
+      MODELO_TOKEN:
+        description: Token para ler guanna-store-modelo se ele for privado
+        required: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NOME: ${{ inputs.nome }}
+      VERSAO_BASE: ${{ inputs.versao_base }}
+      PACKAGE_ID: ${{ inputs.package_id }}
+      EXECUTAVEL: ${{ inputs.executavel }}
+      WEB_URL: ${{ inputs.web_url }}
+      ICONE: ${{ inputs.icone }}
+      NOTAS: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Baixar script da loja
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/guanna-store-modelo
+          ref: main
+          path: _loja
+          token: ${{ secrets.MODELO_TOKEN || github.token }}
+
+      - name: Baixar repositorio do app (icone)
+        if: ${{ inputs.icone != '' }}
+        uses: actions/checkout@v6
+        with:
+          path: _app
+
+      - name: Baixar artefatos
+        uses: actions/download-artifact@v4
+        with:
+          pattern: loja-*
+          path: arquivos
+          merge-multiple: true
+
+      - name: Definir canal, tag e versao
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "CANAL=estavel" >> "$GITHUB_ENV"
+            echo "TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "PRERELEASE=" >> "$GITHUB_ENV"
+          else
+            echo "CANAL=teste" >> "$GITHUB_ENV"
+            echo "TAG=dev-${{ github.run_number }}" >> "$GITHUB_ENV"
+            echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
+          fi
+          echo "VERSAO=${VERSAO_BASE}+${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Gerar loja.json
+        shell: bash
+        run: |
+          ls -l arquivos
+          args=(--nome "$NOME" --versao "$VERSAO" --canal "$CANAL" --saida arquivos/loja.json)
+          [[ -n "$PACKAGE_ID" ]] && args+=(--package-id "$PACKAGE_ID")
+          [[ -n "$EXECUTAVEL" ]] && args+=(--executavel "$EXECUTAVEL")
+          [[ -n "$WEB_URL" ]] && args+=(--web-url "$WEB_URL")
+          if [[ -n "$ICONE" ]]; then
+            cp "_app/$ICONE" arquivos/icon.png
+            args+=(--icone icon.png)
+          fi
+          mapfile -t binarios < <(find arquivos -maxdepth 1 -type f \( -name '*.apk' -o -name '*-windows.zip' -o -name '*-setup.exe' -o -name '*.msi' \))
+          python3 _loja/loja/gerar_loja_json.py "${args[@]}" "${binarios[@]}"
+          cat arquivos/loja.json
+
+      - name: Criar Release
+        shell: bash
+        run: |
+          [[ -n "$NOTAS" ]] || NOTAS="Build automatico ${VERSAO}"
+          gh release create "$TAG" arquivos/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$NOME $VERSAO" \
+            --notes "$NOTAS" \
+            $PRERELEASE \
+            --target "${{ github.sha }}"
+
+      - name: Limpar pre-releases antigas
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,createdAt --limit 200 \
+            | jq '[.[] | {tag: .tagName, prerelease: .isPrerelease, criado: .createdAt}]' > releases.json
+          python3 _loja/loja/gerar_loja_json.py --limpar releases.json | while read -r tag; do
+            [[ -n "$tag" ]] || continue
+            echo "Apagando $tag"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
+          done
