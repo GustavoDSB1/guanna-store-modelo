@@ -54,6 +54,26 @@ def test_arquivo_desconhecido_falha(tmp_path):
         gerar_manifesto("A", "1.0.0+1", "teste", [str(f)], None, None, None)
 
 
+def test_icone_ausente_por_padrao_e_presente_quando_passado():
+    assert "icone" not in gerar_manifesto("A", "1.0.0+1", "teste", [], None, None, None)
+    m = gerar_manifesto("A", "1.0.0+1", "teste", [], None, None, None, "icon.png")
+    assert m["icone"] == "icon.png"
+
+
+def test_dois_apks_falha(tmp_path):
+    a = tmp_path / "a-android.apk"; a.write_bytes(b"1")
+    b = tmp_path / "b-android.apk"; b.write_bytes(b"2")
+    with pytest.raises(ValueError):
+        gerar_manifesto("A", "1.0.0+1", "teste", [str(a), str(b)], "com.x", None, None)
+
+
+def test_dois_arquivos_windows_falha(tmp_path):
+    a = tmp_path / "A.msi"; a.write_bytes(b"1")
+    b = tmp_path / "A-windows.zip"; b.write_bytes(b"2")
+    with pytest.raises(ValueError):
+        gerar_manifesto("A", "1.0.0+1", "teste", [str(a), str(b)], None, "a.exe", None)
+
+
 def test_web_sem_arquivos():
     assert gerar_manifesto("Site", "1.0.0+2", "estavel", [], None, None, "https://x.pages.dev")["web"] == {"url": "https://x.pages.dev"}
 

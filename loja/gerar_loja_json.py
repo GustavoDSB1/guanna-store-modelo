@@ -16,7 +16,7 @@ def _sha256(caminho: Path) -> str:
     return h.hexdigest()
 
 
-def gerar_manifesto(nome, versao, canal, arquivos, package_id, executavel, web_url):
+def gerar_manifesto(nome, versao, canal, arquivos, package_id, executavel, web_url, icone=None):
     if canal not in CANAIS:
         raise ValueError(f"canal invalido: {canal!r} (use 'teste' ou 'estavel')")
     manifesto = {"nome": nome, "versao": versao, "canal": canal}
@@ -25,19 +25,26 @@ def gerar_manifesto(nome, versao, canal, arquivos, package_id, executavel, web_u
         n = caminho.name.lower()
         sha = _sha256(caminho)
         if n.endswith(".apk"):
+            if "android" in manifesto:
+                raise ValueError("mais de um arquivo .apk")
             if not package_id:
                 raise ValueError("arquivo .apk exige package_id")
             manifesto["android"] = {"packageId": package_id, "arquivo": caminho.name, "sha256": sha}
         elif n.endswith("-setup.exe") or n.endswith(".msi"):
+            if "windows" in manifesto:
+                raise ValueError("mais de um arquivo do Windows")
             manifesto["windows"] = {"tipo": "instalador", "arquivo": caminho.name, "sha256": sha}
         elif n.endswith("-windows.zip"):
+            if "windows" in manifesto:
+                raise ValueError("mais de um arquivo do Windows")
             if not executavel:
                 raise ValueError("zip do Windows exige executavel")
             manifesto["windows"] = {"tipo": "zip", "arquivo": caminho.name, "sha256": sha,
                                     "executavel": executavel}
         else:
             raise ValueError(f"arquivo nao reconhecido: {caminho.name}")
-    manifesto["icone"] = "icone.png"
+    if icone:
+        manifesto["icone"] = icone
     if web_url:
         manifesto["web"] = {"url": web_url}
     return manifesto
@@ -59,6 +66,7 @@ def _main(argv=None):
     p.add_argument("--package-id")
     p.add_argument("--executavel")
     p.add_argument("--web-url")
+    p.add_argument("--icone")
     p.add_argument("arquivos", nargs="*")
     a = p.parse_args(argv)
 
@@ -73,7 +81,7 @@ def _main(argv=None):
         if not getattr(a, obrigatorio):
             p.error(f"--{obrigatorio} e obrigatorio")
     manifesto = gerar_manifesto(a.nome, a.versao, a.canal, a.arquivos, a.package_id,
-                                a.executavel, a.web_url)
+                                a.executavel, a.web_url, a.icone)
     with open(a.saida, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifesto, f, ensure_ascii=False, indent=2)
         f.write("\n")
