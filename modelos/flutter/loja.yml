@@ -60,7 +60,7 @@ jobs:
           flutter build apk --release
           --build-name ${{ env.BASE }}
           --build-number ${{ github.run_number }}
-          --dart-define=GITHUB_CLIENT_ID=${{ vars.GITHUB_CLIENT_ID }}
+          --dart-define=GITHUB_CLIENT_ID=${{ vars.STORE_CLIENT_ID }}
       - name: Renomear APK
         shell: bash
         run: |
@@ -89,7 +89,7 @@ jobs:
           flutter build windows --release
           --build-name ${{ env.BASE }}
           --build-number ${{ github.run_number }}
-          --dart-define=GITHUB_CLIENT_ID=${{ vars.GITHUB_CLIENT_ID }}
+          --dart-define=GITHUB_CLIENT_ID=${{ vars.STORE_CLIENT_ID }}
       - name: Zipar
         shell: pwsh
         run: |
