@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       NOME: ${{ inputs.nome }}
@@ -65,12 +66,27 @@ jobs:
         with:
           path: _app
 
-      - name: Baixar artefatos
-        uses: actions/download-artifact@v4
+      - name: Restaurar build Android
+        uses: actions/cache/restore@v6
         with:
-          pattern: loja-*
-          path: arquivos
-          merge-multiple: true
+          path: saida
+          key: loja-android-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Restaurar build Windows
+        uses: actions/cache/restore@v6
+        with:
+          path: saida
+          key: loja-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Reunir arquivos
+        shell: bash
+        run: |
+          mkdir -p arquivos
+          mv saida/* arquivos/
 
       - name: Definir canal, tag e versao
         shell: bash
@@ -133,3 +149,10 @@ jobs:
             echo "Apagando $tag"
             gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag -y
           done
+
+      - name: Apagar caches temporarios
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          gh cache delete "loja-android-${{ github.run_id }}-${{ github.run_attempt }}" --repo "${{ github.repository }}" || true
+          gh cache delete "loja-windows-${{ github.run_id }}-${{ github.run_attempt }}" --repo "${{ github.repository }}" || true

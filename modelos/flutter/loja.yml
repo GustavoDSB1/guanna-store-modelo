@@ -48,7 +48,7 @@ jobs:
             fi
           done
       - uses: actions/checkout@v6
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -86,11 +86,10 @@ jobs:
         run: |
           mkdir -p saida
           cp build/app/outputs/flutter-apk/app-release.apk "saida/guanna_store-${BASE}-b${{ github.run_number }}-android.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/cache/save@v6
         with:
-          name: loja-android
-          path: saida/*.apk
-          if-no-files-found: error
+          path: saida
+          key: loja-android-${{ github.run_id }}-${{ github.run_attempt }}
 
   windows:
     needs: versao
@@ -118,17 +117,18 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force saida | Out-Null
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "saida/guanna_store-$($env:BASE)-b${{ github.run_number }}-windows.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/cache/save@v6
         with:
-          name: loja-windows
-          path: saida/*.zip
-          if-no-files-found: error
+          path: saida
+          key: loja-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
 
   publicar:
     needs: [versao, android, windows]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
+      actions: write
     uses: __OWNER__/guanna-store-modelo/.github/workflows/publicar.yml@main
     with:
       nome: Guanna Store
